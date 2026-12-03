@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 WALLPAPER_DIR="$HOME/Pictures/wallpapers"
 STATE_DIR="$HOME/.local/state/wallpaper"
 CURRENT="$STATE_DIR/current"
@@ -99,5 +101,10 @@ while read -r monitor; do
   [[ -z "$monitor" ]] && continue
   hyprctl hyprpaper wallpaper "$monitor,$target" >/dev/null
 done < <(hyprctl monitors -j | jq -r '.[].name')
+
+if ! "$SCRIPT_DIR/../theme-refresh" "$target"; then
+  notify-send "Wallpaper" "Theme refresh failed; wallpaper applied"
+  exit 0
+fi
 
 notify-send "Wallpaper" "$(basename "$target")"

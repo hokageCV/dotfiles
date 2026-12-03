@@ -3,6 +3,7 @@
   "position": "top",
   "output": "HDMI-A-1",
   "all-outputs": false,
+  "reload_style_on_change": true,
   "modules-left": ["sway/workspaces"],
   "modules-center": [],
   "modules-right": ["group/brightness"],

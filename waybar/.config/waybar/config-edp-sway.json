@@ -2,6 +2,7 @@
   "layer": "top",
   "position": "top",
   "all-outputs": false,
+  "reload_style_on_change": true,
   "output": "eDP-1",
   "modules-left": ["sway/workspaces"],
   "modules-center": ["custom/focused-window"],

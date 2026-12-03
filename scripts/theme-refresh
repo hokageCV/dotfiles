@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/wallpaper-picker/palette"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/theme"
+ACTIVE="$STATE_DIR/colors.css"
+CURRENT="${XDG_STATE_HOME:-$HOME/.local/state}/wallpaper/current"
+
+if [[ "${1:-}" == "--current" ]]; then
+  image=$(readlink -f "$CURRENT" 2>/dev/null || true)
+else
+  image="${1:-}"
+fi
+
+if [[ -z "$image" || ! -f "$image" ]]; then
+  echo "theme-refresh: image not found: ${image:-<none>}" >&2
+  exit 1
+fi
+
+wal_bin=$(command -v wal || true)
+if [[ -z "$wal_bin" && -x "$HOME/.local/bin/wal" ]]; then
+  wal_bin="$HOME/.local/bin/wal"
+fi
+[[ -n "$wal_bin" ]] || { echo "theme-refresh: wal not found" >&2; exit 1; }
+command -v jq >/dev/null || { echo "theme-refresh: jq not found" >&2; exit 1; }
+
+mkdir -p "$CACHE_DIR" "$STATE_DIR"
+
+key=$(printf '%s' "$image" | sha1sum | cut -d' ' -f1)
+cache="$CACHE_DIR/$key.css"
+
+if [[ ! -s "$cache" || "$image" -nt "$cache" ]]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+
+  # -n: don't set the wallpaper, -s/-t/-e: don't touch terminals, tty or reload apps
+  if ! "$wal_bin" -i "$image" -n -s -t -e -q --contrast 4.5 --out-dir "$tmp" >/dev/null 2>&1; then
+    echo "theme-refresh: palette extraction failed for $image" >&2
+    exit 1
+  fi
+
+  colors="$tmp/colors.json"
+  [[ -s "$colors" ]] || { echo "theme-refresh: wal produced no colors.json" >&2; exit 1; }
+
+  jq -r '
+    . as $c
+    | [
+        "@define-color bg \($c.special.background);",
+        "@define-color fg \($c.special.foreground);",
+        "@define-color muted alpha(@fg, 0.55);",
+        "@define-color border alpha(@fg, 0.22);",
+        "@define-color surface alpha(@fg, 0.07);",
+        "@define-color accent \($c.colors.color6);",
+        "@define-color accent-soft alpha(@accent, 0.28);",
+        "@define-color secondary \($c.colors.color4);",
+        "@define-color on-accent \($c.special.background);"
+      ]
+    | .[]
+  ' "$colors" > "$cache.tmp"
+
+  mv "$cache.tmp" "$cache"
+fi
+
+# Write in place so waybar's reload_style_on_change sees the same inode change.
+# If the palette did not exist yet, waybar had nothing to watch, so nudge it.
+existed=0
+[[ -f "$ACTIVE" ]] && existed=1
+
+if ! cmp -s "$cache" "$ACTIVE"; then
+  cat "$cache" > "$ACTIVE"
+  if [[ "$existed" -eq 0 ]]; then
+    pkill -SIGUSR2 waybar 2>/dev/null || true
+  fi
+fi

@@ -1,16 +1,22 @@
-@define-color bg        #031417;
-@define-color fg        #b2cacd;
-@define-color muted     #47686c;
+/* Theme colors are generated from the current wallpaper by scripts/theme-refresh.
+   The defaults below are only a fallback when no palette exists yet. */
+@define-color bg          #031417;
+@define-color fg          #b2cacd;
+@define-color muted       #47686c;
+@define-color border      #324a4d;
+@define-color surface     #031417;
+@define-color accent      #169fb1;
+@define-color accent-soft #006671;
+@define-color secondary   #49ace9;
+@define-color on-accent   #031417;
 
-@define-color cyan      #169fb1;
-@define-color cyan-soft #006671;
-
+/* Status colors are signals, not theme: keep them stable. */
 @define-color orange    #e66533;
 @define-color orange-hi #e97749;
-
-@define-color blue      #49ace9;
 @define-color green     #49e9a6;
 @define-color yellow    #e4b781;
+
+@import url("/home/hokage/.local/state/theme/colors.css");
 
 /* ---------- Global ---------- */
 
@@ -64,13 +70,13 @@ window#waybar {
 
 #workspaces button.active,
 #workspaces button.focused {
-  background-color: @cyan;
-  color: @bg;
+  background-color: @accent;
+  color: @on-accent;
 }
 
 #workspaces button:hover {
-  background-color: @cyan-soft;
-  color: @bg;
+  background-color: @accent-soft;
+  color: @fg;
 }
 
 #window {
@@ -79,7 +85,7 @@ window#waybar {
 }
 
 #clock {
-  color: @blue;
+  color: @secondary;
 }
 
 #battery {
@@ -95,11 +101,11 @@ window#waybar {
 }
 
 #bluetooth {
-  color: #49d6e9;
+  color: @accent;
 }
 
 #custom-bluetooth-off {
-  color: #49d6e9;
+  color: @accent;
 }
 
 #bluetooth.off,
@@ -132,7 +138,7 @@ window#waybar {
 }
 
 #network {
-  color: #60b6eb;
+  color: @secondary;
 }
 
 #network.disconnected {
@@ -143,8 +149,7 @@ tooltip {
   background-color: @bg;
   color: @fg;
 
-  border: 1px solid @cyan-soft;
+  border: 1px solid @accent-soft;
   border-radius: 8px;
   padding: 8px 12px;
 }
-

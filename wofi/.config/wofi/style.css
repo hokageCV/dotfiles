@@ -1,11 +1,25 @@
+/* Theme colors are generated from the current wallpaper by scripts/theme-refresh.
+   The defaults below are only a fallback when no palette exists yet. */
+@define-color bg #031417;
+@define-color fg #b2cacd;
+@define-color muted #47686c;
+@define-color border #324a4d;
+@define-color surface #031417;
+@define-color accent #169fb1;
+@define-color accent-soft #006671;
+@define-color secondary #49ace9;
+@define-color on-accent #031417;
+
+@import url("/home/hokage/.local/state/theme/colors.css");
+
 window {
   margin: 0px;
   padding: 10px;
-  border: 1px solid #f8b089;
+  border: 1px solid @accent;
   border-radius: 8px;
-  background-color: #222529;
+  background-color: @bg;
 
-  color: #b2cacd;
+  color: @fg;
   font-family: 'JetBrains Mono', monospace;
   font-size: 16px;
 }
@@ -18,17 +32,17 @@ window {
   margin-bottom: 10px;
   padding: 8px 10px;
 
-  background-color: #031417;
-  color: #b2cacd;
+  background-color: @surface;
+  color: @fg;
 
-  border: 1px solid #324a4d;
+  border: 1px solid @border;
   border-radius: 6px;
 
   font-size: 16px;
 }
 
 #input:focus {
-  border-color: #169fb1;
+  border-color: @accent;
   outline: none;
 }
 
@@ -46,8 +60,8 @@ window {
 }
 
 #entry:selected {
-  background-color: #169fb1;
-  color: #031417;
+  background-color: @accent;
+  color: @on-accent;
 }
 
 #text {
@@ -55,12 +69,12 @@ window {
 }
 
 #entry:selected #text {
-  color: #031417;
+  color: @on-accent;
 }
 
 #entry:hover {
-  background-color: #006671;
-  color: #031417;
+  background-color: @accent-soft;
+  color: @fg;
 }
 
 #img {
@@ -69,9 +83,9 @@ window {
 
 #entry .description {
   font-size: 12px;
-  color: #47686c;
+  color: @muted;
 }
 
 #entry:selected .description {
-  color: #031417;
+  color: @on-accent;
 }
