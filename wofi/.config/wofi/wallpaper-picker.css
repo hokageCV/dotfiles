@@ -1,0 +1,9 @@
+/* Wallpaper picker: show thumbnails only. The filename stays in the entry so
+   wofi's search still works, but the label is visually hidden. The script
+   concatenates this after the user's style.css. */
+#entry #text {
+  font-size: 0;
+  opacity: 0;
+  margin: 0;
+  padding: 0;
+}

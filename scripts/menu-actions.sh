@@ -9,6 +9,7 @@ declare -A ACTIONS=(
   ["OCR"]="ocrshot"
   ["Toggle Presentation Mode"]="toggle-presentation-mode"
   ["Screen Record"]="screen-record"
+  ["Set Wallpaper"]="set-wallpaper"
   ["Shutdown"]="shutdown"
   ["Move programs to laptop screen"]="move-windows-external-to-laptop"
 )
