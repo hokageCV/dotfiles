@@ -11,77 +11,122 @@ WOFI_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/wofi"
 BASE_STYLE="$WOFI_CONFIG_DIR/style.css"
 PICKER_STYLE="$WOFI_CONFIG_DIR/wallpaper-picker.css"
 
-if [[ ! -d "$WALLPAPER_DIR" ]]; then
-  notify-send "Wallpaper" "Directory not found: $WALLPAPER_DIR"
-  exit 1
+notify=1
+if [[ "${1:-}" == "--no-notify" ]]; then
+  notify=0
+  shift
 fi
 
-mkdir -p "$CACHE_DIR"
+# systemd user services start without the compositor environment.
+if [[ -z "${XDG_RUNTIME_DIR:-}" ]]; then
+  export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
 
-declare -A THUMB_TO_SRC=()
-entries=()
+if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+  for sock in "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock; do
+    [[ -S "$sock" ]] || continue
+    HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(dirname "$sock")")
+    export HYPRLAND_INSTANCE_SIGNATURE
+    break
+  done
+fi
 
-while IFS= read -r src; do
-  name=$(basename "$src")
-  key=$(printf '%s' "$src" | sha1sum | cut -d' ' -f1)
-  thumb="$CACHE_DIR/$key.jpg"
+if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
+  for sock in "$XDG_RUNTIME_DIR"/wayland-*; do
+    [[ -S "$sock" ]] || continue
+    WAYLAND_DISPLAY=$(basename "$sock")
+    export WAYLAND_DISPLAY
+    break
+  done
+fi
 
-  if [[ ! -f "$thumb" || "$src" -nt "$thumb" ]]; then
-    if command -v magick >/dev/null 2>&1; then
-      magick "$src" -auto-orient -thumbnail '320x180^' -gravity center \
-        -extent 320x180 -background '#222529' -alpha remove -alpha off \
-        -quality 85 "$thumb" 2>/dev/null || { rm -f "$thumb"; thumb="$src"; }
-    elif command -v convert >/dev/null 2>&1; then
-      convert "$src" -auto-orient -thumbnail '320x180^' -gravity center \
-        -extent 320x180 -background '#222529' -alpha remove -alpha off \
-        -quality 85 "$thumb" 2>/dev/null || { rm -f "$thumb"; thumb="$src"; }
-    else
-      thumb="$src"
+if [[ $# -gt 0 ]]; then
+  target="$1"
+  if [[ ! -f "$target" ]]; then
+    if [[ "$notify" -eq 1 ]]; then
+      notify-send "Wallpaper" "Not a file: $target"
     fi
+    exit 1
+  fi
+else
+  if [[ ! -d "$WALLPAPER_DIR" ]]; then
+    if [[ "$notify" -eq 1 ]]; then
+      notify-send "Wallpaper" "Directory not found: $WALLPAPER_DIR"
+    fi
+    exit 1
   fi
 
-  THUMB_TO_SRC["$thumb"]="$src"
-  entries+=("img:$thumb:text:$name")
-done < <(
-  find "$WALLPAPER_DIR" -maxdepth 1 -type f \
-    \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) |
-    sort
-)
+  mkdir -p "$CACHE_DIR"
 
-if [[ ${#entries[@]} -eq 0 ]]; then
-  notify-send "Wallpaper" "No wallpapers found in $WALLPAPER_DIR"
-  exit 1
-fi
+  declare -A THUMB_TO_SRC=()
+  entries=()
 
-picker_css="$CACHE_DIR/picker.css"
-{
-  [[ -f "$BASE_STYLE" ]] && cat "$BASE_STYLE"
-  [[ -f "$PICKER_STYLE" ]] && cat "$PICKER_STYLE"
-} > "$picker_css"
+  while IFS= read -r src; do
+    name=$(basename "$src")
+    key=$(printf '%s' "$src" | sha1sum | cut -d' ' -f1)
+    thumb="$CACHE_DIR/$key.jpg"
 
-style_args=()
-[[ -s "$picker_css" ]] && style_args=(--style "$picker_css")
+    if [[ ! -f "$thumb" || "$src" -nt "$thumb" ]]; then
+      if command -v magick >/dev/null 2>&1; then
+        magick "$src" -auto-orient -thumbnail '320x180^' -gravity center \
+          -extent 320x180 -background '#222529' -alpha remove -alpha off \
+          -quality 85 "$thumb" 2>/dev/null || { rm -f "$thumb"; thumb="$src"; }
+      elif command -v convert >/dev/null 2>&1; then
+        convert "$src" -auto-orient -thumbnail '320x180^' -gravity center \
+          -extent 320x180 -background '#222529' -alpha remove -alpha off \
+          -quality 85 "$thumb" 2>/dev/null || { rm -f "$thumb"; thumb="$src"; }
+      else
+        thumb="$src"
+      fi
+    fi
 
-choice=$(
-  printf '%s\n' "${entries[@]}" |
-    wofi --dmenu --prompt "Wallpaper" \
-      --allow-images --define image_size=170 --define dynamic_lines=true \
-      --columns 3 --width 620 --height 420 \
-      --parse-search --no-custom-entry --define dmenu-parse_action=false \
-      --cache-file=/dev/null \
-      --matching fuzzy --insensitive \
-      "${style_args[@]}" || true
-)
+    THUMB_TO_SRC["$thumb"]="$src"
+    entries+=("img:$thumb:text:$name")
+  done < <(
+    find "$WALLPAPER_DIR" -maxdepth 1 -type f \
+      \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) |
+      sort
+  )
 
-[[ -z "$choice" ]] && exit 0
+  if [[ ${#entries[@]} -eq 0 ]]; then
+    if [[ "$notify" -eq 1 ]]; then
+      notify-send "Wallpaper" "No wallpapers found in $WALLPAPER_DIR"
+    fi
+    exit 1
+  fi
 
-thumb=${choice#img:}
-thumb=${thumb%%:text:*}
-target=${THUMB_TO_SRC[$thumb]:-}
+  picker_css="$CACHE_DIR/picker.css"
+  {
+    [[ -f "$BASE_STYLE" ]] && cat "$BASE_STYLE"
+    [[ -f "$PICKER_STYLE" ]] && cat "$PICKER_STYLE"
+  } > "$picker_css"
 
-if [[ -z "$target" ]]; then
-  notify-send "Wallpaper" "Could not resolve the selected wallpaper"
-  exit 1
+  style_args=()
+  [[ -s "$picker_css" ]] && style_args=(--style "$picker_css")
+
+  choice=$(
+    printf '%s\n' "${entries[@]}" |
+      wofi --dmenu --prompt "Wallpaper" \
+        --allow-images --define image_size=170 --define dynamic_lines=true \
+        --columns 3 --width 620 --height 420 \
+        --parse-search --no-custom-entry --define dmenu-parse_action=false \
+        --cache-file=/dev/null \
+        --matching fuzzy --insensitive \
+        "${style_args[@]}" || true
+  )
+
+  [[ -z "$choice" ]] && exit 0
+
+  thumb=${choice#img:}
+  thumb=${thumb%%:text:*}
+  target=${THUMB_TO_SRC[$thumb]:-}
+
+  if [[ -z "$target" ]]; then
+    if [[ "$notify" -eq 1 ]]; then
+      notify-send "Wallpaper" "Could not resolve the selected wallpaper"
+    fi
+    exit 1
+  fi
 fi
 
 mkdir -p "$STATE_DIR"
@@ -103,8 +148,12 @@ while read -r monitor; do
 done < <(hyprctl monitors -j | jq -r '.[].name')
 
 if ! "$SCRIPT_DIR/../theme-refresh" "$target"; then
-  notify-send "Wallpaper" "Theme refresh failed; wallpaper applied"
+  if [[ "$notify" -eq 1 ]]; then
+    notify-send "Wallpaper" "Theme refresh failed; wallpaper applied"
+  fi
   exit 0
 fi
 
-notify-send "Wallpaper" "$(basename "$target")"
+if [[ "$notify" -eq 1 ]]; then
+  notify-send "Wallpaper" "$(basename "$target")"
+fi

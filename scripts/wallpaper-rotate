@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SET_WALLPAPER="$SCRIPT_DIR/menu-actions/set-wallpaper"
+WALLPAPER_DIR="$HOME/Pictures/wallpapers"
+CURRENT="$HOME/.local/state/wallpaper/current"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+SERVICE="wallpaper-rotate.service"
+TIMER="wallpaper-rotate.timer"
+INTERVAL="2h"
+
+usage() {
+  cat <<EOF
+usage: $(basename "$0") [enable|disable|status|now]
+
+  enable   install the user timer and change the wallpaper once (default)
+  disable  stop and remove the user timer
+  status   show the timer and the last run
+  now      change the wallpaper once
+EOF
+}
+
+random_wallpaper() {
+  local images=() choices=() current pick img
+
+  mapfile -t images < <(
+    find "$WALLPAPER_DIR" -maxdepth 1 -type f \
+      \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) |
+      sort
+  )
+  ((${#images[@]})) || { echo "wallpaper-rotate: no images in $WALLPAPER_DIR" >&2; exit 1; }
+
+  current=$(readlink -f "$CURRENT" 2>/dev/null || true)
+  for img in "${images[@]}"; do
+    [[ "$img" == "$current" ]] || choices+=("$img")
+  done
+  ((${#choices[@]})) || choices=("${images[@]}")
+
+  pick=${choices[RANDOM % ${#choices[@]}]}
+  printf '%s\n' "$pick"
+}
+
+cmd_now() {
+  local pick
+  pick=$(random_wallpaper)
+  "$SET_WALLPAPER" --no-notify "$pick"
+}
+
+write_units() {
+  mkdir -p "$UNIT_DIR"
+
+  cat > "$UNIT_DIR/$SERVICE" <<EOF
+[Unit]
+Description=Set a random wallpaper
+
+[Service]
+Type=oneshot
+KillMode=process
+ExecStart=%h/dotfiles/scripts/wallpaper-rotate now
+EOF
+
+  cat > "$UNIT_DIR/$TIMER" <<EOF
+[Unit]
+Description=Rotate the wallpaper every 2 hours
+
+[Timer]
+OnActiveSec=$INTERVAL
+OnUnitActiveSec=$INTERVAL
+AccuracySec=1min
+Unit=$SERVICE
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+
+cmd_enable() {
+  write_units
+  systemctl --user daemon-reload
+  systemctl --user enable "$TIMER"
+  # restart, not start: an already-active timer would keep its old interval
+  systemctl --user restart "$TIMER"
+  # OnUnitActiveSec counts from the service's last activation, so start the
+  # service here. Calling the script directly leaves the next fire anchored
+  # to an older run.
+  systemctl --user start "$SERVICE"
+  echo "Wallpaper rotation enabled: every 2 hours"
+  systemctl --user list-timers "$TIMER" --no-pager || true
+}
+
+cmd_disable() {
+  systemctl --user disable --now "$TIMER" 2>/dev/null || true
+  rm -f "$UNIT_DIR/$SERVICE" "$UNIT_DIR/$TIMER"
+  systemctl --user daemon-reload
+  echo "Wallpaper rotation disabled"
+}
+
+cmd_status() {
+  systemctl --user list-timers "$TIMER" --no-pager 2>/dev/null || true
+  systemctl --user status "$SERVICE" --no-pager 2>/dev/null | sed -n '1,12p' || true
+}
+
+case "${1:-enable}" in
+  enable) cmd_enable ;;
+  disable) cmd_disable ;;
+  status) cmd_status ;;
+  now) cmd_now ;;
+  -h|--help|help) usage ;;
+  *) usage >&2; exit 1 ;;
+esac
